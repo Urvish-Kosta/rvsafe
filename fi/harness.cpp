@@ -5,7 +5,8 @@
 // (rvsafe_top, no fault ports: golden runs and memory faults only) or against
 // an instrumented gate-level netlist (fi_top, -DFI_NETLIST) that adds
 //     fi_seu[NF]   one bit per flip-flop: XORed into its D input (SEU)
-//     fi_sa_en[NS] one bit per net: forces the net to fi_sa_val (stuck-at)
+//     fi_sa_en[NF] one bit per flip-flop: stored value forced to fi_sa_val
+// (internal public variables, written through rootp; see fi/instrument.py)
 //
 // The memories are modelled here (64 KiB instruction + 64 KiB data, 39-bit
 // words, same image in both, as in upstream dmem.sv/imem.sv).
@@ -25,11 +26,13 @@
 //     --faults <file>      run every fault in <file>, one result line each
 //     --out <file>         results CSV (default stdout)
 //     --window <n>         cycles to keep running after a divergence (1000)
+//     --no-ckpt            never stop early on re-convergence (self-test)
 //
 // Fault file lines:  <kind> <site> <cycle> [bit]
-//   kind = seu | sa0 | sa1 | imem | dmem
+//   kind = seu | sa0 | sa1 | nsa0 | nsa1 | imem | dmem
 //   seu  : flip-flop <site>, flipped by the clock edge at end of <cycle>
-//   sa0/1: net <site> stuck from reset (cycle ignored)
+//   sa0/1: flip-flop <site> stuck from reset (cycle ignored)
+//   nsa0/1: gate output net <site> stuck from reset (--nets build only)
 //   imem/dmem: memory word <site>, bit <bit>, flipped before <cycle>
 // -----------------------------------------------------------------------------
 #include <verilated.h>
@@ -45,7 +48,10 @@
 
 #ifdef FI_NETLIST
   #include "Vfi_top.h"
+  #include "Vfi_top___024root.h"
   using Dut = Vfi_top;
+  #define FI(dut, v) ((dut)->rootp->fi_top__DOT__##v)
+  #include "fi_state.inc"     // generated: fi_read_state(), FI_NFLOPS
 #else
   #include "Vrvsafe_top.h"
   using Dut = Vrvsafe_top;
@@ -60,12 +66,20 @@ static const int      DRAIN    = 16;   // cycles simulated after the exit store
 struct Event { uint8_t kind; uint32_t a, d; uint64_t cyc; };   // kind 0 rf, 1 mem
 struct Fault { std::string kind; long site; long cycle; int bit; };
 
+// Golden-run checkpoint: full flop state + data memory + event count at the
+// start of cycle `cyc`. A faulty run whose state matches a checkpoint is
+// architecturally identical to the golden run from then on, so the fault is
+// classified as masked without simulating to the end (end = 3).
+struct Ckpt { long cyc; size_t ev; std::vector<uint64_t> st, dmem; };
+static const long CKPT_EVERY = 256;
+
 struct RunResult {
     long     first_div  = -1;   // first cycle where an event differs from golden
     long     alarm_cyc  = -1;   // first cycle with any alarm bit set
     unsigned alarm_mask = 0;    // OR of all alarm bits seen
     long     cycles     = 0;
-    int      end        = 0;    // 0 exit, 1 hang (timeout), 2 stopped after window
+    int      end        = 0;    // 0 exit, 1 hang (timeout), 2 stopped after window,
+                                // 3 state re-converged with golden (masked)
     uint32_t tohost     = 0;
 };
 
@@ -80,6 +94,8 @@ class Sim {
 public:
     std::vector<uint64_t> image;   // 39-bit words
     bool mem_ecc = false;
+    std::vector<Ckpt> ckpts;       // filled by the golden run (netlist builds)
+    bool use_ckpt = true;          // --no-ckpt disables early masking (self-test)
 
     void load_hex(const char* path) {
         image.assign(WORDS, 0);
@@ -94,7 +110,7 @@ public:
 
     // Run once. If golden is non-null, compare against it on the fly.
     RunResult run(VerilatedContext* ctx, const Fault* flt, const std::vector<Event>* golden,
-                  std::vector<Event>* rec, long max_cycles, long window,
+                  std::vector<Event>* rec, long max_cycles, long window, bool record_ckpt,
                   std::set<uint32_t>* ifoot = nullptr, std::set<uint32_t>* dfoot = nullptr) {
         RunResult r;
         std::unique_ptr<Dut> dut{new Dut{ctx}};
@@ -104,11 +120,17 @@ public:
         dut->cfg_bp_mode = 2;   // gshare, upstream default
 
 #ifdef FI_NETLIST
-        dut->fi_sa_val = 0;
+        FI(dut, fi_sa_val) = 0;
         if (flt && (flt->kind == "sa0" || flt->kind == "sa1")) {
-            dut->fi_sa_val = (flt->kind == "sa1");
-            set_bit(dut->fi_sa_en, flt->site, true);
+            FI(dut, fi_sa_val) = (flt->kind == "sa1");
+            set_bit(FI(dut, fi_sa_en), flt->site, true);
         }
+#ifdef FI_NETS
+        if (flt && (flt->kind == "nsa0" || flt->kind == "nsa1")) {
+            FI(dut, fi_sa_val) = (flt->kind == "nsa1");
+            set_bit(FI(dut, fi_nsa_en), flt->site, true);
+        }
+#endif
 #endif
         auto drive = [&]() {
             for (int k = 0; k < 2; ++k) {   // addresses come from flops: 2 passes settle
@@ -171,16 +193,39 @@ public:
             // ---- posedge: memory write, state update (SEU via fi_seu pulse)
 #ifdef FI_NETLIST
             const bool pulse = flt && flt->kind == "seu" && flt->cycle == cyc;
-            if (pulse) set_bit(dut->fi_seu, flt->site, true);
+            if (pulse) set_bit(FI(dut, fi_seu), flt->site, true);
             dut->eval();
 #endif
             if (dut->dmem_we) dmem[widx(dut->dmem_addr)] = dut->dmem_wdata & mask;
             dut->clk = 1; dut->eval();
 #ifdef FI_NETLIST
-            if (pulse) set_bit(dut->fi_seu, flt->site, false);
+            if (pulse) set_bit(FI(dut, fi_seu), flt->site, false);
 #endif
             dut->clk = 0;
 
+#ifdef FI_NETLIST
+            // ---- checkpoints (state at the start of cycle cyc+1)
+            if ((cyc + 1) % CKPT_EVERY == 0 && exit_at < 0) {
+                if (record_ckpt) {
+                    Ckpt c{cyc + 1, rec ? rec->size() : 0,
+                           std::vector<uint64_t>((FI_NFLOPS + 63) / 64), dmem};
+                    fi_read_state(dut->rootp, c.st.data());
+                    ckpts.push_back(std::move(c));
+                } else if (use_ckpt && flt && flt->kind[0] != 's' && flt->kind[0] != 'n' &&
+                           cyc >= flt->cycle && r.first_div < 0) {
+                    size_t i = (size_t)((cyc + 1) / CKPT_EVERY) - 1;
+                    if (i < ckpts.size() && ckpts[i].cyc == cyc + 1 && ckpts[i].ev == ev &&
+                        (flt->kind != "imem" || imem[flt->site] == image[flt->site])) {
+                        std::vector<uint64_t> st((FI_NFLOPS + 63) / 64);
+                        fi_read_state(dut->rootp, st.data());
+                        if (st == ckpts[i].st && dmem == ckpts[i].dmem) {
+                            r.end = 3; r.cycles = cyc + 1;
+                            return r;
+                        }
+                    }
+                }
+            }
+#endif
             if (exit_at >= 0 && cyc >= exit_at + DRAIN) { r.end = 0; ++cyc; break; }
             if (r.first_div >= 0 && cyc >= r.first_div + window) { r.end = 2; ++cyc; break; }
         }
@@ -223,6 +268,7 @@ int main(int argc, char** argv) {
         else if (a == "--faults")      faults = next();
         else if (a == "--out")         out = next();
         else if (a == "--window")      window = std::atol(next());
+        else if (a == "--no-ckpt")     sim.use_ckpt = false;
         else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
     }
     sim.load_hex(hex);
@@ -232,7 +278,8 @@ int main(int argc, char** argv) {
     // ---------------- golden run
     std::vector<Event> golden;
     std::set<uint32_t> ifoot, dfoot;
-    RunResult g = sim.run(ctx.get(), nullptr, nullptr, &golden, 20000000, window, &ifoot, &dfoot);
+    RunResult g = sim.run(ctx.get(), nullptr, nullptr, &golden, 20000000, window, true,
+                          &ifoot, &dfoot);
     if (g.end != 0) { std::fprintf(stderr, "golden run did not exit\n"); return 3; }
     std::fprintf(stderr, "[golden] exit tohost=0x%08x cycles=%ld events=%zu %s\n",
                  g.tohost, g.cycles, golden.size(), g.tohost == 1 ? "PASS" : "FAIL");
@@ -266,7 +313,7 @@ int main(int argc, char** argv) {
     std::fprintf(o, "kind,site,cycle,bit,first_div,alarm_cyc,alarm_mask,end,cycles,tohost\n");
     const long max_cycles = 2 * g.cycles + 1000;   // hang detection
     for (auto& fl1 : fl) {
-        RunResult r = sim.run(ctx.get(), &fl1, &golden, nullptr, max_cycles, window);
+        RunResult r = sim.run(ctx.get(), &fl1, &golden, nullptr, max_cycles, window, false);
         if (r.end == 0 && r.tohost != g.tohost && r.first_div < 0) r.first_div = r.cycles;
         std::fprintf(o, "%s,%ld,%ld,%d,%ld,%ld,%u,%d,%ld,%08x\n", fl1.kind.c_str(), fl1.site,
                      fl1.cycle, fl1.bit, r.first_div, r.alarm_cyc, r.alarm_mask, r.end,
