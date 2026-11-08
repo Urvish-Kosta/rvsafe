@@ -1,0 +1,14 @@
+core/rtl/include/riscv_pkg.sv
+rtl/sm/sm_hsiao_pkg.sv
+rtl/rvsafe_pkg.sv
+core/rtl/core/alu.sv
+core/rtl/core/imm_gen.sv
+core/rtl/core/control.sv
+core/rtl/core/mdu.sv
+core/rtl/core/bpu.sv
+rtl/sm/sm_secded.sv
+rtl/sm/sm_regfile.sv
+rtl/sm/sm_parity.sv
+rtl/sm/sm_dcls.sv
+rtl/rvsafe_core.sv
+rtl/rvsafe_top.sv

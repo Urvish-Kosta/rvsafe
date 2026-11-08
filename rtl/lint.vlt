@@ -1,0 +1,4 @@
+`verilator_config
+lint_off -rule DECLFILENAME
+lint_off -rule PINCONNECTEMPTY
+lint_off -rule UNUSEDSIGNAL -file "*/rvsafe_top.sv" -match "*rdata*"
