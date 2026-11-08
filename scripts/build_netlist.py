@@ -11,6 +11,10 @@ Flow:  sv2v (SystemVerilog -> Verilog)  ->  Yosys synth (generic gates,
        ->  fi/instrument.py (saboteurs)  ->  Verilator + fi/harness.cpp
 
 Outputs in build/fi_<config>/: harness, sites.csv, area.json, netlist.json.
+
+Verilator runs with -fno-dfg: its DFG optimiser needed more than 6 GB on the
+largest (full) netlist; without it peak memory is ~0.5 GB and simulation is
+in fact slightly faster on these flat gate netlists.
 """
 import subprocess, sys
 from pathlib import Path
@@ -43,7 +47,7 @@ def build_nets(cfg, gate_indices, tag):
     (net / "nets.txt").write_text("\n".join(map(str, gate_indices)) + "\n")
     subprocess.run([sys.executable, str(ROOT / "fi/instrument.py"), str(out / "netlist.json"),
                     str(net), "--nets", str(net / "nets.txt")], check=True, stdout=subprocess.DEVNULL)
-    subprocess.run(["verilator", "--cc", "--exe", "--build", "-j", "0", "-O3", "-Wno-fatal",
+    subprocess.run(["verilator", "--cc", "--exe", "--build", "-j", "0", "-O3", "-fno-dfg", "-Wno-fatal",
                     "-Wno-lint", "--x-assign", "0", "--x-initial", "0", "--top-module", "fi_top",
                     "--Mdir", str(net / "obj"), "-o", "harness", "-MAKEFLAGS", "OPT_FAST=-O2",
                     "-CFLAGS", f"-O2 -DFI_NETLIST -DFI_NETS -I{ROOT}/fi -I{net}",
@@ -66,7 +70,7 @@ def build(cfg):
                        check=True, stdout=subprocess.DEVNULL)
     subprocess.run([sys.executable, str(ROOT / "fi/instrument.py"), str(out / "netlist.json"),
                     str(out)], check=True)
-    cmd = ["verilator", "--cc", "--exe", "--build", "-j", "0", "-O3", "-Wno-fatal", "-Wno-lint",
+    cmd = ["verilator", "--cc", "--exe", "--build", "-j", "0", "-O3", "-fno-dfg", "-Wno-fatal", "-Wno-lint",
            "-Wno-UNOPTFLAT", "--x-assign", "0", "--x-initial", "0",
            "--top-module", "fi_top", "--Mdir", str(out / "obj"), "-o", "harness",
            "-MAKEFLAGS", "OPT_FAST=-O2", "-CFLAGS", f"-O2 -DFI_NETLIST -I{ROOT}/fi -I{out}", str(out / "fi_top.v"),

@@ -86,8 +86,7 @@ struct RunResult {
 static inline uint32_t widx(uint32_t addr) { return ((addr - RESET_PC) >> 2) & (WORDS - 1); }
 
 template <typename T> static inline void set_bit(T& v, long k, bool on) {
-    if (on) v[k >> 5] |=  (1u << (k & 31));
-    else    v[k >> 5] &= ~(1u << (k & 31));
+    v[k] = on;   // fault controls are unpacked bit arrays (see fi/instrument.py)
 }
 
 class Sim {
@@ -211,13 +210,19 @@ public:
                            std::vector<uint64_t>((FI_NFLOPS + 63) / 64), dmem};
                     fi_read_state(dut->rootp, c.st.data());
                     ckpts.push_back(std::move(c));
-                } else if (use_ckpt && flt && flt->kind[0] != 's' && flt->kind[0] != 'n' &&
+                } else if (use_ckpt && flt && flt->kind.rfind("sa", 0) != 0 &&
+                           flt->kind.rfind("nsa", 0) != 0 &&   // permanent faults never re-converge
                            cyc >= flt->cycle && r.first_div < 0) {
                     size_t i = (size_t)((cyc + 1) / CKPT_EVERY) - 1;
                     if (i < ckpts.size() && ckpts[i].cyc == cyc + 1 && ckpts[i].ev == ev &&
                         (flt->kind != "imem" || imem[flt->site] == image[flt->site])) {
                         std::vector<uint64_t> st((FI_NFLOPS + 63) / 64);
                         fi_read_state(dut->rootp, st.data());
+                        if (getenv("FI_DEBUG")) {
+                            int nd = 0; for (size_t w = 0; w < st.size(); ++w) nd += __builtin_popcountll(st[w] ^ ckpts[i].st[w]);
+                            std::fprintf(stderr, "ckpt %ld: %d flop bits differ, dmem %s\n", cyc + 1, nd, dmem == ckpts[i].dmem ? "same" : "diff");
+                            if (nd && nd < 5) for (size_t w = 0; w < st.size(); ++w) if (st[w] ^ ckpts[i].st[w]) std::fprintf(stderr, "  word %zu xor %016llx\n", w, (unsigned long long)(st[w] ^ ckpts[i].st[w]));
+                        }
                         if (st == ckpts[i].st && dmem == ckpts[i].dmem) {
                             r.end = 3; r.cycles = cyc + 1;
                             return r;

@@ -154,7 +154,9 @@ def main():
     key = lambda x: (div(x), alarm(x))
     same = sum(key(a) == key(b) for a, b in zip(fast, slow))
     early = sum(a["end"] == "3" for a in fast)
-    report("K7 checkpoint sound", same == n, f"{same}/{n} identical verdicts, "
+    # early > 0 guards against the check passing vacuously (it once did: a
+    # condition typo disabled early stopping for SEUs altogether)
+    report("K7 checkpoint sound", same == n and early > 0, f"{same}/{n} identical verdicts, "
            f"{early} stopped early")
 
     print(f"\n{sum(results)}/{len(results)} checks passed")
