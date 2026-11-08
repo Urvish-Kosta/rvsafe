@@ -1,0 +1,52 @@
+--- a/rtl/core/core_pipe.sv	2026-11-08 22:41:33.864824416 +0100
++++ b/rtl/core/core_pipe.sv	2026-11-08 22:41:33.889933286 +0100
+@@ -168,13 +168,11 @@
+     alu_op_e         idex_alu_op;
+     wb_sel_e         idex_wb_sel;
+ 
+-    always_ff @(posedge clk or negedge rst_n) begin
+-        if (!rst_n || redirect || load_use_stall) begin
+-            // Bubble: on reset, on a control flush (squash the wrong-path
+-            // instruction in ID), or on a load-use stall (insert the bubble
+-            // that separates load and consumer).
+-            // NOTE: an MDU stall does NOT bubble ID/EX -- the M instruction
+-            // must stay in EX; that case holds the register instead (below).
++    // The asynchronous reset must be the only condition of the first branch:
++    // `if (!rst_n || redirect || ...)` under an async sensitivity list
++    // simulates as intended but is not synthesisable (Yosys: "Multiple edge
++    // sensitive events"). The bubble values are factored into a task.
++    task automatic idex_bubble();
+             idex_reg_write <= 1'b0; idex_mem_write <= 1'b0;
+             idex_is_branch <= 1'b0; idex_is_jal <= 1'b0; idex_is_jalr <= 1'b0;
+             idex_alu_src_imm <= 1'b0; idex_alu_a_pc <= 1'b0;
+@@ -184,6 +182,16 @@
+             idex_rd <= 5'd0; idex_funct3 <= 3'd0; idex_instr <= 32'h0000_0013;
+             idex_valid <= 1'b0; idex_is_mdu <= 1'b0; idex_is_csr <= 1'b0;
+             idex_csr_addr <= 12'd0; idex_pred_npc <= RESET_PC;
++    endtask
++
++    always_ff @(posedge clk or negedge rst_n) begin
++        if (!rst_n) begin
++            idex_bubble();
++        end else if (redirect || load_use_stall) begin
++            // Bubble on a control flush or a load-use stall.
++            // NOTE: an MDU stall does NOT bubble ID/EX -- the M instruction
++            // must stay in EX; that case holds the register instead (below).
++            idex_bubble();
+         end else if (!mdu_stall) begin
+             idex_reg_write <= id_reg_write; idex_mem_write <= id_mem_write;
+             idex_is_branch <= id_is_branch; idex_is_jal <= id_is_jal; idex_is_jalr <= id_is_jalr;
+@@ -322,7 +330,12 @@
+     wb_sel_e         exmem_wb_sel;
+ 
+     always_ff @(posedge clk or negedge rst_n) begin
+-        if (!rst_n || mdu_stall) begin
++        if (!rst_n) begin
++            exmem_reg_write <= 1'b0; exmem_mem_write <= 1'b0; exmem_wb_sel <= WB_ALU;
++            exmem_alu_y <= '0; exmem_rs2d <= '0; exmem_pc4 <= '0; exmem_pc <= RESET_PC;
++            exmem_rd <= 5'd0; exmem_funct3 <= 3'd0; exmem_instr <= 32'h0000_0013;
++            exmem_valid <= 1'b0;
++        end else if (mdu_stall) begin   // bubble while an M op iterates
+             exmem_reg_write <= 1'b0; exmem_mem_write <= 1'b0; exmem_wb_sel <= WB_ALU;
+             exmem_alu_y <= '0; exmem_rs2d <= '0; exmem_pc4 <= '0; exmem_pc <= RESET_PC;
+             exmem_rd <= 5'd0; exmem_funct3 <= 3'd0; exmem_instr <= 32'h0000_0013;
