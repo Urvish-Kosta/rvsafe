@@ -1,0 +1,14 @@
+[options]
+mode prove
+
+[engines]
+abc pdr
+
+[script]
+read_verilog -sv rtl.v
+read_verilog -formal secded_props.sv
+prep -top secded_props
+
+[files]
+rtl.v
+secded_props.sv
