@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell syntax check
+        run: for f in scripts/*.sh; do bash -n "$f"; done
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python syntax check
+        run: python -m py_compile tools/*.py
+
+  build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Verilator + LLVM RISC-V cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator clang lld llvm python3
+      - name: Build both cores (single-cycle + pipeline)
+        run: make -C sim/verilator both
+      - name: MDU unit testbench (iterative RTL vs behavioural spec)
+        run: make -C sim/verilator mdu_tb
+      - name: Run RV32I self-checking test suite (single-cycle)
+        run: make -C sw/tests run
+      - name: Pipeline differential + hazardous-random + ISA-on-pipeline (all predictor modes)
+        run: bash scripts/run_pipe_diff.sh
+      - name: Lockstep retire-trace comparison vs reference core
+        run: bash scripts/run_lockstep.sh
+      - name: Measured benchmarks (self-checking, all predictor modes)
+        run: bash scripts/run_benchmarks.sh

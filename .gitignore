@@ -1,0 +1,9 @@
+build/
+workloads/build/
+core/sim/verilator/obj_dir*/
+core/sw/tests/build/
+core/sw/bench/build/
+formal/*/
+!formal/*.sby
+__pycache__/
+*.pyc

@@ -1,0 +1,49 @@
+# ---- Verilator ----
+# Verilator output dirs: obj_dir, obj_dir_pipe, obj_dir_mdu, ...
+obj_dir*/
+*.vcd
+# ...but the committed hazard-showcase waveform is evidence, not build output
+!sim/waves/*.vcd
+*.fst
+*.fst.hier
+verilator.log
+
+# ---- Icarus / sim outputs ----
+*.vvp
+*.out
+*.log
+sw/tests/build/
+sw/tests/pipe/build/
+sw/bench/build/
+
+# ---- Generated retire traces ----
+*.trace
+
+# ---- RISC-V build artifacts ----
+*.elf
+*.o
+*.a
+*.bin
+*.hex
+*.dump
+*.map
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# ---- Toolchain build tree (if PREFIX points inside repo) ----
+/riscv/
+/toolchain/
+
+# ---- Editor / OS ----
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# ---- Keep intentionally-empty dirs ----
+!**/.gitkeep
