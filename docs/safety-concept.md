@@ -78,12 +78,18 @@ injected (see *Limitations*).
 * **Cost of the delay:** a fault in the main core may write a corrupt value to
   memory up to 2 cycles before the comparator fires. `results/latency.csv`
   measures this latency.
-* **Not covered:** the memory arrays and the logic between the core and memory
-  (ECC encode/decode, store merge) sit outside the lockstep sphere. Memory ECC
-  covers the arrays. The store-merge logic is a residual gap, and the
-  gate-output stuck-at campaign makes it visible.
+* **Not covered:** the memory arrays and the logic between the cores and
+  memory (ECC encode/decode, store merge) sit outside the lockstep sphere.
+  Memory ECC covers the arrays. The logic in between exists once and feeds
+  both cores the same value, so a fault there is invisible to the comparator.
+  `fi/boundary_campaign.py` injects stuck-at faults exhaustively on this logic
+  and finds residual faults on the corrected instruction and load-data buses
+  and on the store-data path (see `docs/results.md`). The fix would be a
+  decoder per core, inside the sphere, or end-to-end ECC into the cores.
 * Bounded proof (`formal/dcls.sby`): from reset, for any instruction and data
-  stream, a fault-free pair never mismatches, up to the BMC depth.
+  stream, a fault-free pair never mismatches for 10 cycles (reset, delay
+  alignment and the first instructions through every stage). Deeper bounds were
+  intractable; every fault-free simulation run checks the same property.
 
 ## How the metrics are computed
 
@@ -97,7 +103,10 @@ injected (see *Limitations*).
 
 * SPFM = 1 - residual / N
 * LFM = 1 - latent / (N - residual)
-* DC = detected / (detected + residual)
+* DC (alarm coverage) = (detected + detected-safe) / (detected + detected-safe + residual).
+  ECC corrects an error before it becomes visible, so its catches appear as
+  detected-safe. Some detected-safe faults would have been masked anyway, so
+  this is an upper estimate. SPFM is the primary metric.
 
 All sites are weighted uniformly: one flip-flop, one gate or one memory bit
 each counts once. ISO 26262 weights by failure rate (FIT). Without technology

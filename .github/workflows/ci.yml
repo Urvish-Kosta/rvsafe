@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  equivalence:
+    name: lint + equivalence vs upstream
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator yosys gcc-riscv64-unknown-elf python3
+      - name: Python syntax + metric unit tests
+        run: |
+          python3 -m py_compile fi/*.py analysis/*.py scripts/*.py tests/*.py
+          python3 tests/test_metrics.py
+      - name: Lint RTL (all configurations)
+        run: |
+          for g in "0 0 0 0" "1 1 1 1"; do set -- $g
+            verilator --lint-only -Wall -Icore/rtl/include rtl/lint.vlt --top-module rvsafe_top \
+              -GRF_ECC=1\'b$1 -GPIPE_PAR=1\'b$2 -GMEM_ECC=1\'b$3 -GDCLS=1\'b$4 -f rtl/files.f
+          done
+      - name: Build workloads
+        run: ./scripts/build_workloads.sh
+      - name: Every configuration reproduces the upstream core exactly
+        run: python3 tests/equiv_upstream.py
+
+  fault-injection-smoke:
+    name: gate-level FI smoke test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator yosys gcc-riscv64-unknown-elf python3
+          curl -sSL -o sv2v.zip https://github.com/zachjs/sv2v/releases/download/v0.0.12/sv2v-Linux.zip
+          unzip -q sv2v.zip && sudo cp sv2v-Linux/sv2v /usr/local/bin/
+      - name: Build workloads + baseline netlist
+        run: |
+          ./scripts/build_workloads.sh
+          python3 scripts/build_netlist.py base
+      - name: Small campaign (results discarded)
+        run: python3 fi/campaign.py --configs base --workloads bench_mixed --models seu,mem -n 40 --no-synth
+
+  formal:
+    name: formal proofs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: YosysHQ/setup-oss-cad-suite@v3
+      - name: Install sv2v
+        run: |
+          curl -sSL -o sv2v.zip https://github.com/zachjs/sv2v/releases/download/v0.0.12/sv2v-Linux.zip
+          unzip -q sv2v.zip && sudo cp sv2v-Linux/sv2v /usr/local/bin/
+      - name: SEC-DED, parity and lockstep proofs
+        run: ./formal/run_formal.sh
