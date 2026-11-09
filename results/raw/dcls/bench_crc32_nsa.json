@@ -1,0 +1,20 @@
+{
+  "config": "dcls",
+  "params": {
+    "RF_ECC": 0,
+    "PIPE_PAR": 0,
+    "MEM_ECC": 1,
+    "DCLS": 1
+  },
+  "workload": "bench_crc32",
+  "model": "nsa",
+  "n": 300,
+  "seed": 1,
+  "git": "72bfc89",
+  "sites": 57662,
+  "golden_cycles": 73808,
+  "imem_footprint_words": 58,
+  "dmem_footprint_words": 257,
+  "wall_seconds": 844.7,
+  "command": "fi/campaign.py --configs dcls --workloads bench_crc32 --models nsa -n 300 --seed 1"
+}

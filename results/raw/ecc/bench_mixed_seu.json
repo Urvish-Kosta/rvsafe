@@ -1,0 +1,20 @@
+{
+  "config": "ecc",
+  "params": {
+    "RF_ECC": 1,
+    "PIPE_PAR": 0,
+    "MEM_ECC": 1,
+    "DCLS": 0
+  },
+  "workload": "bench_mixed",
+  "model": "seu",
+  "n": 1000,
+  "seed": 1,
+  "git": "72bfc89",
+  "sites": 6531,
+  "golden_cycles": 10336,
+  "imem_footprint_words": 29,
+  "dmem_footprint_words": 5,
+  "wall_seconds": 71.8,
+  "command": "fi/campaign.py --configs ecc --workloads bench_mixed --models seu -n 1000 --seed 1"
+}

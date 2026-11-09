@@ -1,0 +1,20 @@
+{
+  "config": "base",
+  "params": {
+    "RF_ECC": 0,
+    "PIPE_PAR": 0,
+    "MEM_ECC": 0,
+    "DCLS": 0
+  },
+  "workload": "bench_mixed",
+  "model": "sa",
+  "n": 400,
+  "seed": 1,
+  "git": "72bfc89",
+  "sites": 6307,
+  "golden_cycles": 10336,
+  "imem_footprint_words": 29,
+  "dmem_footprint_words": 5,
+  "wall_seconds": 25.6,
+  "command": "fi/campaign.py --configs base --workloads bench_mixed --models sa -n 400 --seed 1"
+}

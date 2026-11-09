@@ -1,0 +1,20 @@
+{
+  "config": "ecc_par",
+  "params": {
+    "RF_ECC": 1,
+    "PIPE_PAR": 1,
+    "MEM_ECC": 1,
+    "DCLS": 0
+  },
+  "workload": "bench_sieve",
+  "model": "nsa",
+  "n": 300,
+  "seed": 1,
+  "git": "72bfc89",
+  "sites": 31590,
+  "golden_cycles": 38222,
+  "imem_footprint_words": 64,
+  "dmem_footprint_words": 501,
+  "wall_seconds": 141.7,
+  "command": "fi/campaign.py --configs ecc_par --workloads bench_sieve --models nsa -n 300 --seed 1"
+}

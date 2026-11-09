@@ -1,0 +1,8 @@
+{
+  "config": "full",
+  "workload": "bench_mixed",
+  "gates": 933,
+  "faults": 1866,
+  "git": "72bfc89",
+  "command": "fi/boundary_campaign.py --configs full --workload bench_mixed"
+}

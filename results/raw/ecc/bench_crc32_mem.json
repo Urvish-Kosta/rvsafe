@@ -1,0 +1,20 @@
+{
+  "config": "ecc",
+  "params": {
+    "RF_ECC": 1,
+    "PIPE_PAR": 0,
+    "MEM_ECC": 1,
+    "DCLS": 0
+  },
+  "workload": "bench_crc32",
+  "model": "mem",
+  "n": 600,
+  "seed": 1,
+  "git": "72bfc89",
+  "sites": 6531,
+  "golden_cycles": 73808,
+  "imem_footprint_words": 58,
+  "dmem_footprint_words": 257,
+  "wall_seconds": 317.1,
+  "command": "fi/campaign.py --configs ecc --workloads bench_crc32 --models mem -n 600 --seed 1"
+}

@@ -1,0 +1,20 @@
+{
+  "config": "full",
+  "params": {
+    "RF_ECC": 1,
+    "PIPE_PAR": 1,
+    "MEM_ECC": 1,
+    "DCLS": 1
+  },
+  "workload": "bench_crc32",
+  "model": "seu",
+  "n": 1000,
+  "seed": 1,
+  "git": "72bfc89",
+  "sites": 13488,
+  "golden_cycles": 73808,
+  "imem_footprint_words": 58,
+  "dmem_footprint_words": 257,
+  "wall_seconds": 1046.4,
+  "command": "fi/campaign.py --configs full --workloads bench_crc32 --models seu -n 1000 --seed 1"
+}

@@ -1,0 +1,20 @@
+{
+  "config": "dcls",
+  "params": {
+    "RF_ECC": 0,
+    "PIPE_PAR": 0,
+    "MEM_ECC": 1,
+    "DCLS": 1
+  },
+  "workload": "bench_sieve",
+  "model": "seu",
+  "n": 1000,
+  "seed": 1,
+  "git": "72bfc89",
+  "sites": 13020,
+  "golden_cycles": 38222,
+  "imem_footprint_words": 64,
+  "dmem_footprint_words": 501,
+  "wall_seconds": 585.2,
+  "command": "fi/campaign.py --configs dcls --workloads bench_sieve --models seu -n 1000 --seed 1"
+}
