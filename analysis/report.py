@@ -73,7 +73,9 @@ def fig_spfm(summ):
     allrows = {(r["config"], r["model"]): r for r in summ if r["workload"] == "ALL"}
     cfgs = [c for c in CONFIGS if any((c, m) in allrows for m, _ in MODELS)]
     models = [(m, t) for m, t in MODELS if any((c, m) in allrows for c in cfgs)]
-    fig, axes = plt.subplots(1, len(models), figsize=(3.2 * len(models), 3.6), sharey=True,
+    # Independent y-axes: the unprotected memory panel sits near 45 %, and a
+    # shared axis would squash the differences near 100 % in every other panel.
+    fig, axes = plt.subplots(1, len(models), figsize=(3.2 * len(models), 3.6), sharey=False,
                              facecolor=SURF)
     if len(models) == 1:
         axes = [axes]
@@ -91,14 +93,16 @@ def fig_spfm(summ):
         ax.set_xticks(range(len(cfgs)))
         ax.set_xticklabels(cfgs, rotation=30, ha="right", color=INK)
         ax.set_title(title, fontsize=9.5, color=INK, loc="left")
+        lo_m = min(100 * float(x["spfm_lo"]) for x in r)
+        ax.set_ylim(max(0, min(lo_m, 90) - 3), 100.6)
+    # ASIL reference labels once, on the panel with the most vertical room per %
+    ref_ax = min(axes, key=lambda a: a.get_ylim()[1] - a.get_ylim()[0])
     for a, v in ASIL:
-        axes[-1].annotate(f"ASIL {a}", xy=(1, 100 * v), xycoords=("axes fraction", "data"),
-                          xytext=(4, 0), textcoords="offset points", va="center",
-                          fontsize=8, color=MUTED)
+        ref_ax.annotate(f"ASIL {a}", xy=(0.0, 100 * v), xycoords=("axes fraction", "data"),
+                        xytext=(3, 2), textcoords="offset points", va="bottom",
+                        fontsize=7.5, color=MUTED)
     axes[0].set_ylabel("SPFM (%), 95 % Wilson interval", color=INK, fontsize=9)
-    lo_all = min(100 * float(r["spfm_lo"]) for r in allrows.values())
-    axes[0].set_ylim(max(0, lo_all - 5), 100.5)
-    fig.suptitle("Single-point fault metric by safety configuration", x=0.01, ha="left",
+    fig.suptitle("Single-point fault metric by safety configuration (y-axis range differs per panel)", x=0.01, ha="left",
                  fontsize=11, color=INK, fontweight="bold")
     fig.tight_layout()
     fig.savefig(RES / "fig_spfm.png", dpi=160)
@@ -106,23 +110,26 @@ def fig_spfm(summ):
 
 
 def fig_tradeoff(summ, area):
-    pts = []
-    for r in summ:
-        if r["workload"] == "ALL" and r["model"] == "seu" and r["config"] in area:
-            pts.append((100 * area[r["config"]]["cell_overhead"], 100 * float(r["spfm"]),
-                        r["config"]))
-    if not pts:
-        return
-    fig, ax = plt.subplots(figsize=(5.6, 3.6), facecolor=SURF)
-    style(ax)
-    ax.grid(axis="x", color=GRID, linewidth=0.8)
-    ax.scatter([p[0] for p in pts], [p[1] for p in pts], s=48, color=BLUE, zorder=3)
-    for x, y, c in pts:
-        ax.annotate(c, (x, y), xytext=(6, -3), textcoords="offset points", fontsize=8.5, color=INK)
-    ax.set_xlabel("Area overhead vs baseline (synthesised cells, %)", color=INK, fontsize=9)
-    ax.set_ylabel("SEU SPFM (%)", color=INK, fontsize=9)
-    ax.set_title("What each mechanism costs and buys (SEU in flip-flops)", loc="left",
-                 fontsize=10.5, color=INK, fontweight="bold")
+    """Area overhead vs SPFM, for a storage fault model and a logic fault model:
+    the SEU panel alone would suggest parity is as good as lockstep."""
+    panels = [("seu", "SEU in flip-flops"), ("nsa", "Stuck-at on gate outputs")]
+    fig, axes = plt.subplots(1, 2, figsize=(8.4, 3.6), facecolor=SURF)
+    for ax, (m, title) in zip(axes, panels):
+        style(ax)
+        ax.grid(axis="x", color=GRID, linewidth=0.8)
+        pts = [(100 * area[r["config"]]["cell_overhead"], 100 * float(r["spfm"]), r["config"])
+               for r in summ if r["workload"] == "ALL" and r["model"] == m and r["config"] in area]
+        ax.scatter([p[0] for p in pts], [p[1] for p in pts], s=44, color=BLUE, zorder=3)
+        for x, y, c in pts:   # ecc and ecc_par nearly coincide: put ecc above-left
+            off, ha = ((-6, 5), "right") if c == "ecc" else ((6, -3), "left")
+            ax.annotate(c, (x, y), xytext=off, textcoords="offset points", fontsize=8.5,
+                        color=INK, ha=ha)
+        ax.set_title(title, loc="left", fontsize=9.5, color=INK)
+        ax.set_xlabel("Area overhead vs baseline (cells, %)", color=INK, fontsize=9)
+        ax.set_xlim(-8, 135)
+    axes[0].set_ylabel("SPFM (%)", color=INK, fontsize=9)
+    fig.suptitle("What each mechanism costs and buys", x=0.01, ha="left", fontsize=11,
+                 color=INK, fontweight="bold")
     fig.tight_layout()
     fig.savefig(RES / "fig_tradeoff.png", dpi=160)
     plt.close(fig)
@@ -143,23 +150,43 @@ def results_md(summ, units, lat, area):
         L.append(f"| `{c}` | {yn(rf)} | {yn(par)} | {yn(mem)} | {yn(dcls)} | {d} |")
     L += ["", "## Hardware metrics (all workloads pooled)", "",
           "SPFM = 1 - residual/N. LFM = 1 - latent/(N - residual), where every undetected",
-          "fault inside safety-mechanism hardware counts as latent (conservative). DC =",
-          "detected / (detected + residual). ASIL reference values (ISO 26262-5): SPFM",
+          "fault inside safety-mechanism hardware counts as latent (conservative). DC is",
+          "alarm coverage, (detected + detected-safe) / (detected + detected-safe +",
+          "residual): an upper estimate, because some detected-safe faults would have been",
+          "masked anyway. ASIL reference values (ISO 26262-5): SPFM",
           ">= 90/97/99 % and LFM >= 60/80/90 % for ASIL B/C/D.", ""]
     for m, title in MODELS:
         rows = [r for r in summ if r["model"] == m and r["workload"] == "ALL"]
         if not rows:
             continue
         L += [f"### {title}", "",
-              "| Config | N | Residual | Detected | Latent | SPFM [95 % CI] | LFM | DC |",
-              "|---|---:|---:|---:|---:|---|---|---|"]
+              "| Config | N | Residual | Detected | Detected-safe | Latent | SPFM [95 % CI] | LFM | DC |",
+              "|---|---:|---:|---:|---:|---:|---|---|---|"]
         for r in sorted(rows, key=lambda r: list(CONFIGS).index(r["config"])):
             L.append(f"| `{r['config']}` | {r['n']} | {r['residual']} | {r['detected']} | "
-                     f"{r['latent']} | {pct(r['spfm'])} [{pct(r['spfm_lo'])}, {pct(r['spfm_hi'])}] | "
+                     f"{r['detected_safe']} | {r['latent']} | {pct(r['spfm'])} [{pct(r['spfm_lo'])}, {pct(r['spfm_hi'])}] | "
                      f"{pct(r['lfm'])} | {pct(r['dc'])} |")
         L.append("")
     L += ["![SPFM by configuration](../results/fig_spfm.png)", ""]
-    L += ["## Per workload", "", "SPFM per workload shows how much the result depends on",
+    L += ["## SPFM without the branch predictor", "",
+          "With uniform weighting, the branch predictor dominates the flip-flop count",
+          "(its BTB and pattern tables), and none of its faults can corrupt architectural",
+          "state (self-check K2). It therefore lifts every flip-flop-level SPFM, even in",
+          "the baseline. The table repeats the metric over all other sites, which is",
+          "the fairer view of how much each mechanism protects.", "",
+          "| Config | Model | N (non-BPU) | Residual | SPFM excl. BPU [95 % CI] |",
+          "|---|---|---:|---:|---|"]
+    acc = {}
+    for u in units:
+        if u["model"] in ("seu", "sa", "nsa") and not u["unit"].endswith(".bpu"):
+            a = acc.setdefault((u["config"], u["model"]), [0, 0])
+            a[0] += int(u["n"]); a[1] += int(u["residual"])
+    sys.path.insert(0, str(ROOT / "analysis"))
+    from metrics import wilson
+    for (c, m), (n, res) in sorted(acc.items(), key=lambda kv: (list(CONFIGS).index(kv[0][0]), kv[0][1])):
+        p_, lo, hi = wilson(n - res, n)
+        L.append(f"| `{c}` | {m} | {n} | {res} | {pct(p_)} [{pct(lo)}, {pct(hi)}] |")
+    L += ["", "## Per workload", "", "SPFM per workload shows how much the result depends on",
           "the program running. A single workload is never quoted alone.", "",
           "| Config | Model | Workload | N | Residual | SPFM [95 % CI] |", "|---|---|---|---:|---:|---|"]
     for r in summ:
@@ -186,6 +213,34 @@ def results_md(summ, units, lat, area):
         v.sort()
         q = lambda f: v[min(len(v) - 1, int(f * (len(v) - 1) + 0.5))]
         L.append(f"| `{c}` | {m} | {len(v)} | {q(0.5)} | {q(0.95)} | {v[-1]} |")
+    bdir = ROOT / "results" / "boundary"
+    if bdir.exists() and any(bdir.glob("*.csv")):
+        L += ["", "## Outside the lockstep sphere (exhaustive)", "",
+              "Lockstep replicates the core, but the logic between the cores and the memories",
+              "(ECC encode/decode, store merge, alarm OR) exists once. `fi/boundary_campaign.py`",
+              "injects stuck-at-0 and stuck-at-1 on every one of these gate outputs (a targeted",
+              "population, reported separately and never pooled into the SPFM above).", "",
+              "| Config | Workload | Gates | Faults | Residual | Detected | Detected-safe | Safe |",
+              "|---|---|---:|---:|---:|---:|---:|---:|"]
+        resid_names = {}
+        for f in sorted(bdir.glob("*.csv")):
+            meta = json.loads(f.with_suffix(".json").read_text())
+            c = {"residual": 0, "detected": 0, "detected_safe": 0, "safe": 0}
+            for r in csv.DictReader(open(f)):
+                dv, al = int(r["first_div"]) >= 0, int(r["alarm_cyc"]) >= 0
+                k = ("detected" if al else "residual") if dv else ("detected_safe" if al else "safe")
+                c[k] += 1
+                if k == "residual":
+                    nm = r["name"].split("[")[0]
+                    resid_names.setdefault(meta["config"], {}).setdefault(nm, 0)
+                    resid_names[meta["config"]][nm] += 1
+            L.append(f"| `{meta['config']}` | {meta['workload']} | {meta['gates']} | "
+                     f"{meta['faults']} | {c['residual']} | {c['detected']} | "
+                     f"{c['detected_safe']} | {c['safe']} |")
+        for cfg, names in resid_names.items():
+            top = sorted(names.items(), key=lambda kv: -kv[1])[:8]
+            L += ["", f"Residual faults in `{cfg}` by signal (top {len(top)}): " +
+                  ", ".join(f"`{n}` ({k})" for n, k in top) + "."]
     L += ["", "## Area", "", "Yosys generic-gate synthesis, cells = gates + flip-flops. Memories",
           "are outside the netlist and not included (the ECC check bits add 7/32 = 21.9 %",
           "to each memory array).", "",
@@ -198,6 +253,30 @@ def results_md(summ, units, lat, area):
     (DOCS / "results.md").write_text("\n".join(L))
 
 
+def readme_block(summ, area):
+    """Headline table between the RESULTS markers in README.md."""
+    allr = {(r["config"], r["model"]): r for r in summ if r["workload"] == "ALL"}
+    cfgs = [c for c in CONFIGS if any((c, m) in allr for m, _ in MODELS)]
+    hdr = "| Config | " + " | ".join(t.split(" (")[0].replace("Transient bit flip", "SEU")
+                                    .replace("Permanent stuck-at in flip-flops", "Stuck-at, flops")
+                                    .replace("Permanent stuck-at on gate outputs", "Stuck-at, gates")
+                                    .replace("Bit flip in memory words", "Memory upset")
+                                    for _, t in MODELS) + " | Area (cells) |"
+    L = ["<!-- RESULTS:BEGIN (generated by analysis/report.py) -->",
+         "SPFM per fault model (95 % Wilson interval in docs/results.md); area relative to `base`.", "",
+         hdr, "|---|" + "---:|" * (len(MODELS) + 1)]
+    for c in cfgs:
+        cells = [pct(allr[(c, m)]["spfm"], 1) if (c, m) in allr else "-" for m, _ in MODELS]
+        ar = area.get(c)
+        a = "baseline" if c == "base" else (f"+{100 * ar['cell_overhead']:.0f} %" if ar else "-")
+        L.append(f"| `{c}` | " + " | ".join(cells) + f" | {a} |")
+    L.append("<!-- RESULTS:END -->")
+    rd = ROOT / "README.md"
+    txt = rd.read_text()
+    b, e = txt.index("<!-- RESULTS:BEGIN"), txt.index("<!-- RESULTS:END -->") + len("<!-- RESULTS:END -->")
+    rd.write_text(txt[:b] + "\n".join(L) + txt[e:])
+
+
 def main():
     summ = read(RES / "summary.csv")
     units = read(RES / "units.csv")
@@ -206,6 +285,7 @@ def main():
     fig_spfm(summ)
     fig_tradeoff(summ, area)
     results_md(summ, units, lat, area)
+    readme_block(summ, area)
     print("wrote results/area.csv, results/fig_spfm.png, results/fig_tradeoff.png, docs/results.md")
 
 
