@@ -7,3 +7,5 @@ formal/*/
 !formal/*.sby
 __pycache__/
 *.pyc
+formal/rtl.v
+formal/*.log

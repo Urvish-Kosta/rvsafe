@@ -23,7 +23,14 @@ alarm fired at any point of the run):
 Metrics, with uniform weighting of sites (no FIT rates, see docs):
     SPFM = 1 - residual / N
     LFM  = 1 - latent / (N - residual)
-    DC   = detected / (detected + residual)    (coverage of dangerous faults)
+    DC   = (detected + detected_safe) / (detected + detected_safe + residual)
+           "alarm coverage": of all faults that were either reported or
+           corrupted state, the fraction that was reported. A correcting
+           mechanism (ECC) stops corruption before it is visible, so its
+           catches show up as detected_safe; counting only "detected" would
+           score ECC at 0 %. detected_safe also contains some faults that
+           would have been masked anyway, so this is an upper estimate; SPFM
+           is the primary, unbiased metric.
 Each proportion carries a 95 % Wilson score interval.
 """
 import csv, json, math, sys
@@ -73,7 +80,8 @@ def site_info(row, flops, nets):
 
 def metrics(counts, has_sm=True):
     n = sum(counts.values())
-    res, lat, det = counts["residual"], counts["latent"], counts["detected"]
+    res, lat = counts["residual"], counts["latent"]
+    det = counts["detected"] + counts["detected_safe"]
     spfm = wilson(n - res, n)
     # LFM is undefined for a design without safety mechanisms
     lfm = wilson((n - res) - lat, n - res) if (n - res and has_sm) else (float("nan"),) * 3

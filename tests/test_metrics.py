@@ -31,7 +31,7 @@ def test_metric_formulas():
     assert n == 1000
     assert math.isclose(spfm[0], 1 - 10 / 1000)
     assert math.isclose(lfm[0], 1 - 20 / 990)
-    assert math.isclose(dc[0], 60 / 70)
+    assert math.isclose(dc[0], (60 + 10) / (60 + 10 + 10))
     assert spfm[1] < spfm[0] < spfm[2]
 
 
