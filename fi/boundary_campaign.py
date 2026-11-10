@@ -27,7 +27,7 @@ from campaign import run_jobs, git_sha          # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--configs", default="dcls,full")
+    ap.add_argument("--configs", default="dcls,full,dcls_e2e")
     ap.add_argument("--workload", default="bench_mixed")
     ap.add_argument("--jobs", type=int, default=2)
     a = ap.parse_args()

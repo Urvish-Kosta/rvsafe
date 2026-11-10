@@ -120,8 +120,11 @@ def fig_tradeoff(summ, area):
         pts = [(100 * area[r["config"]]["cell_overhead"], 100 * float(r["spfm"]), r["config"])
                for r in summ if r["workload"] == "ALL" and r["model"] == m and r["config"] in area]
         ax.scatter([p[0] for p in pts], [p[1] for p in pts], s=44, color=BLUE, zorder=3)
-        for x, y, c in pts:   # ecc and ecc_par nearly coincide: put ecc above-left
-            off, ha = ((-6, 5), "right") if c == "ecc" else ((6, -3), "left")
+        # hand-placed labels where points nearly coincide
+        place = {"ecc": ((-6, 5), "right"), "dcls": ((-6, 6), "right"),
+                 "dcls_e2e": ((-4, -14), "right"), "full": ((6, 5), "left")}
+        for x, y, c in pts:
+            off, ha = place.get(c, ((6, -3), "left"))
             ax.annotate(c, (x, y), xytext=off, textcoords="offset points", fontsize=8.5,
                         color=INK, ha=ha)
         ax.set_title(title, loc="left", fontsize=9.5, color=INK)
@@ -241,6 +244,34 @@ def results_md(summ, units, lat, area):
             top = sorted(names.items(), key=lambda kv: -kv[1])[:8]
             L += ["", f"Residual faults in `{cfg}` by signal (top {len(top)}): " +
                   ", ".join(f"`{n}` ({k})" for n, k in top) + "."]
+    ldir = ROOT / "results" / "latent"
+    if ldir.exists() and any(ldir.glob("*.csv")):
+        L += ["", "## Are the latent faults really latent? (double-fault campaign)", "",
+              "The LFM above counts every undetected fault in mechanism hardware as latent.",
+              "`fi/latent_campaign.py` tests each such flip-flop stuck-at fault A together with",
+              "K mission-logic SEUs B that the single-fault campaign saw detected. A is",
+              "*confirmed latent* if, with A present, some B becomes residual. Only K partners",
+              "are tried, so the confirmed fraction is a lower bound and the double-fault",
+              "LFM an upper bound; the single-fault LFM is the matching lower bound.", "",
+              "| Config | Workload | Latent candidates (A) | Partners per A | Confirmed latent | "
+              "LFM, single-fault (lower bound) | LFM, double-fault (upper bound) |",
+              "|---|---|---:|---:|---:|---|---|"]
+        for f in sorted(ldir.glob("*.csv")):
+            meta = json.loads(f.with_suffix(".json").read_text())
+            conf = set()
+            for r in csv.DictReader(open(f)):
+                if int(r["first_div"]) >= 0 and int(r["alarm_cyc"]) < 0:
+                    conf.add((r["kind"], r["site"]))
+            row = next((r for r in summ if r["config"] == meta["config"] and r["model"] == "sa"
+                        and r["workload"] == meta["workload"]), None)
+            if not row:
+                continue
+            n, res, lat = int(row["n"]), int(row["residual"]), int(row["latent"])
+            cand = meta["latent_candidates"]
+            frac = len(conf) / cand if cand else 0.0
+            lfm_hi = 1 - lat * frac / (n - res) if n - res else float("nan")
+            L.append(f"| `{meta['config']}` | {meta['workload']} | {cand} | {meta['k']} | "
+                     f"{len(conf)} | {pct(row['lfm'])} | {pct(lfm_hi)} |")
     L += ["", "## Area", "", "Yosys generic-gate synthesis, cells = gates + flip-flops. Memories",
           "are outside the netlist and not included (the ECC check bits add 7/32 = 21.9 %",
           "to each memory array).", "",

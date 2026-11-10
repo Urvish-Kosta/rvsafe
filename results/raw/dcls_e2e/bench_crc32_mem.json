@@ -1,0 +1,20 @@
+{
+  "config": "dcls_e2e",
+  "params": {
+    "RF_ECC": 0,
+    "PIPE_PAR": 0,
+    "MEM_ECC": 1,
+    "DCLS": 1
+  },
+  "workload": "bench_crc32",
+  "model": "mem",
+  "n": 600,
+  "seed": 1,
+  "git": "5fde043",
+  "sites": 13058,
+  "golden_cycles": 73808,
+  "imem_footprint_words": 58,
+  "dmem_footprint_words": 257,
+  "wall_seconds": 1001.7,
+  "command": "fi/campaign.py --configs dcls_e2e --workloads bench_crc32 --models mem -n 600 --seed 1"
+}

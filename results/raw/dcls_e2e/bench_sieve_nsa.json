@@ -1,0 +1,20 @@
+{
+  "config": "dcls_e2e",
+  "params": {
+    "RF_ECC": 0,
+    "PIPE_PAR": 0,
+    "MEM_ECC": 1,
+    "DCLS": 1
+  },
+  "workload": "bench_sieve",
+  "model": "nsa",
+  "n": 300,
+  "seed": 1,
+  "git": "5fde043",
+  "sites": 58594,
+  "golden_cycles": 38222,
+  "imem_footprint_words": 64,
+  "dmem_footprint_words": 501,
+  "wall_seconds": 506.7,
+  "command": "fi/campaign.py --configs dcls_e2e --workloads bench_sieve --models nsa -n 300 --seed 1"
+}

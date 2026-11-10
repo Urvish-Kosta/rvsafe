@@ -1,0 +1,11 @@
+{
+  "config": "full",
+  "workload": "bench_mixed",
+  "k": 8,
+  "seed": 1,
+  "latent_candidates": 183,
+  "detected_partners_pool": 15,
+  "runs": 1464,
+  "git": "5fde043",
+  "command": "fi/latent_campaign.py --configs full --workload bench_mixed -k 8 --seed 1"
+}

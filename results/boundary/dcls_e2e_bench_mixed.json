@@ -1,0 +1,8 @@
+{
+  "config": "dcls_e2e",
+  "workload": "bench_mixed",
+  "gates": 1866,
+  "faults": 3732,
+  "git": "5fde043",
+  "command": "fi/boundary_campaign.py --configs dcls_e2e --workload bench_mixed"
+}

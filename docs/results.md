@@ -16,6 +16,7 @@ to it. Intervals are 95 % Wilson score intervals.
 | `ecc_par` | yes | yes | yes | - | ECC + parity on pipeline registers |
 | `dcls` | - | - | yes | yes | dual-core lockstep + memory ECC |
 | `full` | yes | yes | yes | yes | all mechanisms |
+| `dcls_e2e` | - | - | yes | yes | lockstep, memory ECC decode/encode duplicated per lane |
 
 ## Hardware metrics (all workloads pooled)
 
@@ -35,6 +36,7 @@ masked anyway. ASIL reference values (ISO 26262-5): SPFM
 | `ecc_par` | 3000 | 11 | 75 | 390 | 0 | 99.63 % [99.34 %, 99.80 %] | 100.00 % | 97.69 % |
 | `dcls` | 3000 | 0 | 90 | 352 | 1323 | 100.00 % [99.87 %, 100.00 %] | 55.90 % | 100.00 % |
 | `full` | 3000 | 0 | 41 | 533 | 1251 | 100.00 % [99.87 %, 100.00 %] | 58.30 % | 100.00 % |
+| `dcls_e2e` | 3000 | 0 | 80 | 308 | 1320 | 100.00 % [99.87 %, 100.00 %] | 56.00 % | 100.00 % |
 
 ### Permanent stuck-at in flip-flops
 
@@ -45,6 +47,7 @@ masked anyway. ASIL reference values (ISO 26262-5): SPFM
 | `ecc_par` | 1200 | 21 | 64 | 99 | 0 | 98.25 % [97.34 %, 98.85 %] | 100.00 % | 88.59 % |
 | `dcls` | 1200 | 0 | 58 | 154 | 509 | 100.00 % [99.68 %, 100.00 %] | 57.58 % | 100.00 % |
 | `full` | 1200 | 0 | 30 | 221 | 506 | 100.00 % [99.68 %, 100.00 %] | 57.83 % | 100.00 % |
+| `dcls_e2e` | 1200 | 0 | 67 | 136 | 511 | 100.00 % [99.68 %, 100.00 %] | 57.42 % | 100.00 % |
 
 ### Permanent stuck-at on gate outputs
 
@@ -55,6 +58,7 @@ masked anyway. ASIL reference values (ISO 26262-5): SPFM
 | `ecc_par` | 900 | 122 | 0 | 92 | 15 | 86.44 % [84.05 %, 88.53 %] | 98.07 % | 42.99 % |
 | `dcls` | 900 | 0 | 65 | 276 | 279 | 100.00 % [99.58 %, 100.00 %] | 69.00 % | 100.00 % |
 | `full` | 900 | 5 | 56 | 300 | 280 | 99.44 % [98.71 %, 99.76 %] | 68.72 % | 98.61 % |
+| `dcls_e2e` | 900 | 0 | 60 | 260 | 290 | 100.00 % [99.58 %, 100.00 %] | 67.78 % | 100.00 % |
 
 ### Bit flip in memory words
 
@@ -65,6 +69,7 @@ masked anyway. ASIL reference values (ISO 26262-5): SPFM
 | `ecc_par` | 1800 | 0 | 0 | 1317 | 0 | 100.00 % [99.79 %, 100.00 %] | 100.00 % | 100.00 % |
 | `dcls` | 1800 | 0 | 0 | 1317 | 0 | 100.00 % [99.79 %, 100.00 %] | 100.00 % | 100.00 % |
 | `full` | 1800 | 0 | 0 | 1283 | 0 | 100.00 % [99.79 %, 100.00 %] | 100.00 % | 100.00 % |
+| `dcls_e2e` | 1800 | 0 | 0 | 1304 | 0 | 100.00 % [99.79 %, 100.00 %] | 100.00 % | 100.00 % |
 
 ![SPFM by configuration](../results/fig_spfm.png)
 
@@ -93,6 +98,9 @@ the fairer view of how much each mechanism protects.
 | `full` | nsa | 445 | 5 | 98.88 % [97.40 %, 99.52 %] |
 | `full` | sa | 463 | 0 | 100.00 % [99.18 %, 100.00 %] |
 | `full` | seu | 1086 | 0 | 100.00 % [99.65 %, 100.00 %] |
+| `dcls_e2e` | nsa | 397 | 0 | 100.00 % [99.04 %, 100.00 %] |
+| `dcls_e2e` | sa | 450 | 0 | 100.00 % [99.15 %, 100.00 %] |
+| `dcls_e2e` | seu | 1048 | 0 | 100.00 % [99.63 %, 100.00 %] |
 
 ## Per workload
 
@@ -125,6 +133,18 @@ the program running. A single workload is never quoted alone.
 | `dcls` | nsa | bench_sieve | 300 | 0 | 100.00 % [98.74 %, 100.00 %] |
 | `dcls` | sa | bench_sieve | 400 | 0 | 100.00 % [99.05 %, 100.00 %] |
 | `dcls` | seu | bench_sieve | 1000 | 0 | 100.00 % [99.62 %, 100.00 %] |
+| `dcls_e2e` | mem | bench_crc32 | 600 | 0 | 100.00 % [99.36 %, 100.00 %] |
+| `dcls_e2e` | nsa | bench_crc32 | 300 | 0 | 100.00 % [98.74 %, 100.00 %] |
+| `dcls_e2e` | sa | bench_crc32 | 400 | 0 | 100.00 % [99.05 %, 100.00 %] |
+| `dcls_e2e` | seu | bench_crc32 | 1000 | 0 | 100.00 % [99.62 %, 100.00 %] |
+| `dcls_e2e` | mem | bench_mixed | 600 | 0 | 100.00 % [99.36 %, 100.00 %] |
+| `dcls_e2e` | nsa | bench_mixed | 300 | 0 | 100.00 % [98.74 %, 100.00 %] |
+| `dcls_e2e` | sa | bench_mixed | 400 | 0 | 100.00 % [99.05 %, 100.00 %] |
+| `dcls_e2e` | seu | bench_mixed | 1000 | 0 | 100.00 % [99.62 %, 100.00 %] |
+| `dcls_e2e` | mem | bench_sieve | 600 | 0 | 100.00 % [99.36 %, 100.00 %] |
+| `dcls_e2e` | nsa | bench_sieve | 300 | 0 | 100.00 % [98.74 %, 100.00 %] |
+| `dcls_e2e` | sa | bench_sieve | 400 | 0 | 100.00 % [99.05 %, 100.00 %] |
+| `dcls_e2e` | seu | bench_sieve | 1000 | 0 | 100.00 % [99.62 %, 100.00 %] |
 | `ecc` | mem | bench_crc32 | 600 | 0 | 100.00 % [99.36 %, 100.00 %] |
 | `ecc` | nsa | bench_crc32 | 300 | 46 | 84.67 % [80.15 %, 88.30 %] |
 | `ecc` | sa | bench_crc32 | 400 | 19 | 95.25 % [92.70 %, 96.94 %] |
@@ -181,6 +201,15 @@ Residual (undetected, state-corrupting) faults by functional unit, SEU model.
 | `dcls` | shadow.mdu | 56 | 0 | 0 | 4 | 52 |
 | `dcls` | shadow.pipeline | 214 | 0 | 0 | 98 | 116 |
 | `dcls` | shadow.regfile | 270 | 0 | 0 | 78 | 192 |
+| `dcls_e2e` | dcls | 105 | 0 | 0 | 82 | 23 |
+| `dcls_e2e` | main.bpu | 1000 | 0 | 0 | 1000 | 0 |
+| `dcls_e2e` | main.mdu | 48 | 0 | 4 | 44 | 0 |
+| `dcls_e2e` | main.pipeline | 182 | 0 | 42 | 140 | 0 |
+| `dcls_e2e` | main.regfile | 219 | 0 | 34 | 185 | 0 |
+| `dcls_e2e` | shadow.bpu | 952 | 0 | 0 | 35 | 917 |
+| `dcls_e2e` | shadow.mdu | 67 | 0 | 0 | 10 | 57 |
+| `dcls_e2e` | shadow.pipeline | 200 | 0 | 0 | 74 | 126 |
+| `dcls_e2e` | shadow.regfile | 227 | 0 | 0 | 30 | 197 |
 | `ecc` | main.bpu | 1941 | 0 | 0 | 1941 | 0 |
 | `ecc` | main.mdu | 114 | 19 | 0 | 95 | 0 |
 | `ecc` | main.pipeline | 381 | 75 | 0 | 306 | 0 |
@@ -217,6 +246,9 @@ visible).
 | `full` | nsa | 56 | 1 | 1 | 2 |
 | `full` | sa | 30 | -4 | 1 | 1 |
 | `full` | seu | 41 | -2 | 1 | 1 |
+| `dcls_e2e` | nsa | 60 | 1 | 1 | 2 |
+| `dcls_e2e` | sa | 67 | 1 | 2 | 2 |
+| `dcls_e2e` | seu | 80 | 1 | 2 | 2 |
 
 ## Outside the lockstep sphere (exhaustive)
 
@@ -228,11 +260,27 @@ population, reported separately and never pooled into the SPFM above).
 | Config | Workload | Gates | Faults | Residual | Detected | Detected-safe | Safe |
 |---|---|---:|---:|---:|---:|---:|---:|
 | `dcls` | bench_mixed | 934 | 1868 | 214 | 0 | 407 | 1247 |
+| `dcls_e2e` | bench_mixed | 1866 | 3732 | 0 | 214 | 2370 | 1148 |
 | `full` | bench_mixed | 933 | 1866 | 214 | 0 | 407 | 1245 |
 
 Residual faults in `dcls` by signal (top 8): `u_main.instr_if` (61), `g_menc.u_sm_dmem_enc.code` (40), `u_main.mem_rword` (40), `$abc$167493$new_n125_` (1), `$flatten\g_mecc.u_sm_dmem_dec.$abc$167850$new_n177_` (1), `$flatten\g_mecc.u_sm_dmem_dec.$abc$167850$new_n180_` (1), `$flatten\g_mecc.u_sm_dmem_dec.$abc$167850$new_n190_` (1), `$flatten\g_mecc.u_sm_dmem_dec.$abc$167850$new_n218_` (1).
 
 Residual faults in `full` by signal (top 8): `u_main.instr_if` (61), `g_menc.u_sm_dmem_enc.code` (40), `u_main.mem_rword` (40), `$abc$171775$new_n125_` (1), `$flatten\g_mecc.u_sm_dmem_dec.$abc$172131$new_n177_` (1), `$flatten\g_mecc.u_sm_dmem_dec.$abc$172131$new_n180_` (1), `$flatten\g_mecc.u_sm_dmem_dec.$abc$172131$new_n190_` (1), `$flatten\g_mecc.u_sm_dmem_dec.$abc$172131$new_n218_` (1).
+
+## Are the latent faults really latent? (double-fault campaign)
+
+The LFM above counts every undetected fault in mechanism hardware as latent.
+`fi/latent_campaign.py` tests each such flip-flop stuck-at fault A together with
+K mission-logic SEUs B that the single-fault campaign saw detected. A is
+*confirmed latent* if, with A present, some B becomes residual. Only K partners
+are tried, so the confirmed fraction is a lower bound and the double-fault
+LFM an upper bound; the single-fault LFM is the matching lower bound.
+
+| Config | Workload | Latent candidates (A) | Partners per A | Confirmed latent | LFM, single-fault (lower bound) | LFM, double-fault (upper bound) |
+|---|---|---:|---:|---:|---|---|
+| `dcls` | bench_mixed | 193 | 8 | 0 | 51.75 % | 100.00 % |
+| `dcls_e2e` | bench_mixed | 176 | 8 | 0 | 56.00 % | 100.00 % |
+| `full` | bench_mixed | 183 | 8 | 0 | 54.25 % | 100.00 % |
 
 ## Area
 
@@ -247,5 +295,6 @@ to each memory array).
 | `ecc_par` | 38131 | 6541 | 31590 | 5 | 9.3 % | 3.7 % |
 | `dcls` | 70682 | 13020 | 57662 | 6713 | 102.7 % | 106.4 % |
 | `full` | 76015 | 13488 | 62527 | 6952 | 118.0 % | 113.9 % |
+| `dcls_e2e` | 71652 | 13058 | 58594 | 6751 | 105.5 % | 107.0 % |
 
 ![Area vs SPFM](../results/fig_tradeoff.png)

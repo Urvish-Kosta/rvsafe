@@ -1,0 +1,11 @@
+{
+  "config": "dcls",
+  "workload": "bench_mixed",
+  "k": 8,
+  "seed": 1,
+  "latent_candidates": 193,
+  "detected_partners_pool": 31,
+  "runs": 1544,
+  "git": "5fde043",
+  "command": "fi/latent_campaign.py --configs dcls --workload bench_mixed -k 8 --seed 1"
+}
