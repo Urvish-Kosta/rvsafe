@@ -84,8 +84,25 @@ injected (see *Limitations*).
   both cores the same value, so a fault there is invisible to the comparator.
   `fi/boundary_campaign.py` injects stuck-at faults exhaustively on this logic
   and finds residual faults on the corrected instruction and load-data buses
-  and on the store-data path (see `docs/results.md`). The fix would be a
-  decoder per core, inside the sphere, or end-to-end ECC into the cores.
+  and on the store-data path (see `docs/results.md`). v1.1 closes this gap
+  (next section).
+
+### v1.1: lockstep with the memory interface inside the sphere (`rvsafe_top_e2e`)
+
+* Each lane has its own SEC-DED decoders, store merge and encoder. The shadow
+  lane receives the raw 39-bit codewords, delayed by 2 cycles, and decodes
+  them itself.
+* The comparator checks the main lane's encoded store word (exactly what is
+  written to memory) against the shadow's, plus addresses, strobes and the
+  register-file write port.
+* A fault in either lane's decode, merge or encode logic now makes the lanes
+  disagree, so the comparator fires. Rerun on the new top, the exhaustive
+  boundary campaign finds no residual fault.
+* **Cost:** a second set of decoders and one encoder (see the area table).
+* **Still single-instance:** the memory arrays (ECC-protected), the top-level
+  ports and the 6-bit alarm OR. A stuck-at-0 on the alarm output hides every
+  detection. That is a latent fault, the reason real designs drive the alarm
+  as a two-rail (complementary) signal into the safety controller.
 * Bounded proof (`formal/dcls.sby`): from reset, for any instruction and data
   stream, a fault-free pair never mismatches for 10 cycles (reset, delay
   alignment and the first instructions through every stage). Deeper bounds were
@@ -113,9 +130,14 @@ each counts once. ISO 26262 weights by failure rate (FIT). Without technology
 data, uniform weighting is the stated assumption. The ASIL thresholds appear
 only as reference lines.
 
-**LFM is conservative.** Every undetected fault located in safety-mechanism
-hardware is counted as latent, even if a second fault would still be caught.
-A double-fault campaign could only improve it.
+**LFM is a range.** The single-fault LFM counts every undetected fault in
+safety-mechanism hardware as latent, even if a second fault would still be
+caught (lower bound). `fi/latent_campaign.py` checks this directly: each such
+flip-flop stuck-at fault is injected together with mission-logic SEUs that the
+single-fault campaign saw detected. A fault counts as confirmed latent only if
+a partner then escapes. Only a sample of partners is tried, so this gives an
+upper bound. Both are in `docs/results.md`. Not covered by the double-fault
+campaign: gate-level faults in mechanism logic, for example the alarm OR.
 
 ## Limitations
 

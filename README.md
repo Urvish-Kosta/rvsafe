@@ -25,7 +25,7 @@ measure what each mechanism actually buys and what it costs in area.
 * **Metrics.** Every fault is classified (safe, detected, residual, latent).
   SPFM, LFM and DC are reported with 95 % confidence intervals, per workload
   and pooled.
-* **Verification of the verification.** Seven known-answer self-checks of the
+* **Verification of the verification.** Eight known-answer self-checks of the
   fault-injection harness, formal proofs of the mechanisms (SymbiYosys/Yosys),
   and an equivalence check of every configuration against the unmodified
   upstream core.
@@ -42,6 +42,7 @@ SPFM per fault model (95 % Wilson interval in docs/results.md); area relative to
 | `ecc_par` | 99.6 % | 98.2 % | 86.4 % | 100.0 % | +9 % |
 | `dcls` | 100.0 % | 100.0 % | 100.0 % | 100.0 % | +103 % |
 | `full` | 100.0 % | 100.0 % | 99.4 % | 100.0 % | +118 % |
+| `dcls_e2e` | 100.0 % | 100.0 % | 100.0 % | 100.0 % | +105 % |
 <!-- RESULTS:END -->
 
 **Key findings** (numbers in [docs/results.md](docs/results.md)):
@@ -68,12 +69,22 @@ SPFM per fault model (95 % Wilson interval in docs/results.md); area relative to
    decode/encode, store merge) finds residual faults on the corrected
    instruction and load-data buses and on the store-data path. Both cores
    receive the same wrong value, so the comparator cannot see it. Random
-   sampling almost never hits these few gates. The fix is to decode inside
-   each core (duplicated decoders) or to carry ECC end-to-end into the cores.
-6. **The conservative LFM is low for lockstep** (below the ASIL B reference
-   for flip-flop faults),
-   because every masked fault in the shadow core is counted as latent. A
-   double-fault campaign is the honest next step before drawing conclusions.
+   sampling almost never hits these few gates.
+6. **v1.1 closes that gap.** `dcls_e2e` (`rtl/rvsafe_top_e2e.sv`) gives each
+   lockstep lane its own ECC decoders, store merge and encoder. The shadow
+   lane receives the raw codewords, and the comparator checks the *encoded*
+   store word that actually goes to memory. The same exhaustive boundary
+   campaign then finds no residual fault: the faults that slipped through in
+   v1.0 are now detected. That is the full loop: measure, find the weak spot,
+   fix it, re-measure.
+7. **The low lockstep LFM is an artefact of conservative counting.** The
+   single-fault metric counts every masked fault in the shadow core as latent,
+   which puts lockstep below the ASIL B reference for flip-flop faults. A
+   double-fault campaign (`fi/latent_campaign.py`) pairs each such fault with
+   mission-logic faults that are known to be detected. None of the candidates
+   stopped a partner from being detected, so the double-fault LFM bound is
+   far higher. Both bounds are reported, because only a sample of partners
+   was tried.
 
 ![SPFM by configuration](results/fig_spfm.png)
 
@@ -102,6 +113,7 @@ Full tables (per workload, per functional unit, detection latency, area) are in
 | `ecc_par` | yes | yes | yes | - |
 | `dcls` | - | - | yes | yes |
 | `full` | yes | yes | yes | yes |
+| `dcls_e2e` (v1.1) | - | - | yes, decode/encode per lane | yes, memory interface inside the sphere |
 
 More detail: [safety concept](docs/safety-concept.md) ·
 [fault-injection methodology](docs/fault-injection.md) ·
@@ -116,7 +128,7 @@ More detail: [safety concept](docs/safety-concept.md) ·
 | Formal: SEC-DED | Encoder/decoder correct for every data word, every 1-bit and every 2-bit error (exhaustive) | `make formal` |
 | Formal: parity | No false parity alarm in any reachable state of the full core (unbounded induction) | `make formal` |
 | Formal: lockstep | No false mismatch from reset for any instruction/data stream (bounded, 10 cycles; also checked by every fault-free simulation) | `make formal` |
-| FI self-checks K1-K7 | Netlist == RTL; branch-predictor upsets never corrupt state; PC stuck-at always does; ECC/lockstep leave no residual where they must; checkpoint early-stop is sound | `make selfcheck` |
+| FI self-checks K1-K8 | Netlist == RTL; branch-predictor upsets never corrupt state; PC stuck-at always does; ECC/lockstep leave no residual where they must; checkpoint early-stop is sound; the double-fault path reproduces single-fault verdicts | `make selfcheck` |
 
 ## Quick start
 
@@ -163,8 +175,9 @@ scripts/         workload build, synthesis, campaign driver, code generator
   reference lines.
 * Single faults. No multi-bit upsets, no common-cause faults, no transients in
   combinational logic.
-* LFM is conservative: every undetected fault in safety-mechanism hardware is
-  counted as latent (no double-fault analysis).
+* LFM is reported as a range: the conservative single-fault value (every
+  undetected mechanism fault counted as latent) and a double-fault upper
+  bound (flip-flop stuck-at faults, one workload, a sample of partners).
 * The fault reaction (reset or safe-state controller) is outside the scope.
 * Workloads are the upstream test programs and benchmarks, not automotive
   software. Results are reported per workload for that reason.

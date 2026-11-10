@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0]
+
+### Added
+- `dcls_e2e` configuration (`rtl/rvsafe_top_e2e.sv`): lockstep with the
+  memory interface inside the sphere. Each lane decodes the raw codewords,
+  merges and encodes its own store word, and the comparator checks the
+  encoded word written to memory. Closes the gap found by the v1.0 boundary
+  campaign: the exhaustive boundary stuck-at campaign finds no residual fault.
+- Double-fault campaign (`fi/latent_campaign.py`) and harness support for
+  two simultaneous faults (`<fault> + <fault>`). The LFM is now reported as a
+  range: conservative single-fault value and a double-fault upper bound.
+  Single-fault result files keep their exact v1.0 format.
+- Per-configuration top module (`fi/configs.py: TOPS`). v1.0 netlists
+  verified bit-identical after the change, so committed results stay
+  reproducible.
+
 ## [1.0.0]
 
 ### Added

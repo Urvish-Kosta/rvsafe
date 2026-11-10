@@ -132,20 +132,31 @@ logic exists once and gives both cores the same (possibly wrong) value. The
 exhaustive boundary campaign (`fi/boundary_campaign.py`) puts numbers on the
 gap: residual faults on the corrected instruction bus, the corrected
 load-data bus and the store-data path. Uniform sampling almost never hits
-these few gates, which is why the targeted campaign exists. Fix: one decoder
-per core inside the sphere, or end-to-end ECC.
+these few gates, which is why the targeted campaign exists. v1.1 fixes it
+(section 12).
 
 ---
 
-## 8. Conservative LFM
+## 8. LFM as a range: conservative, then a double-fault check
 
-**Chosen:** every undetected fault in safety-mechanism hardware counts as
-latent.
+**Chosen:** the single-fault LFM counts every undetected fault in
+safety-mechanism hardware as latent. `fi/latent_campaign.py` then tests each
+of those flip-flop stuck-at faults (A) together with K = 8 mission-logic SEUs
+(B) that are known to be detected. A is confirmed latent only if some B
+escapes.
 
-**Why:** proving a mechanism fault harmless needs double-fault injection
-(fault A in the mechanism, then fault B in the mission logic, then check that
-B is still caught). That is the obvious next step. Until then the reported
-LFM is a lower bound, which is the safe direction to be wrong in.
+**Why both:** the conservative value is easy to defend but misleading for
+lockstep, because half of the flops are the shadow core and most of their
+faults are simply masked. The double-fault run shows whether those faults
+actually weaken detection. With finitely many partners it is an upper bound,
+so the honest statement is a range.
+
+**Likely question:** *"Why did the double-fault campaign find almost nothing
+latent?"* A masked stuck-at in the shadow core leaves its outputs unchanged.
+It does not stop the comparator from seeing a main-core divergence. Truly
+latent faults sit in the detection path itself: the comparator output and the
+alarm OR, which are gates, not flops. That is why real designs send the alarm
+as a two-rail signal and self-test the comparator at start-up.
 
 ---
 
@@ -184,3 +195,30 @@ conditions in one `if`. See `docs/core-changes.md`; the upstream fix is a
 patch with cycle-identical benchmarks. It is a good interview story:
 simulation-only verification has blind spots, and here synthesis was a free
 extra check.
+
+---
+
+## 12. Closing the boundary gap (v1.1, `rtl/rvsafe_top_e2e.sv`)
+
+**Chosen:** move the memory interface into the lockstep sphere. Each lane
+decodes the raw codewords itself, merges and encodes its own store word, and
+the comparator checks the *encoded* word that goes to memory.
+
+**Why not just triplicate the decoders and vote?** Voting corrects, but it
+adds a voter (a new single point) and more area. Lockstep only needs to
+*detect*, so a second copy plus the existing comparator is enough.
+
+**Why a separate top module instead of a parameter?** Adding a branch to
+`rvsafe_top` would renumber the synthesised netlist of the five v1.0
+configurations, so their committed results could no longer be reproduced bit
+for bit. The new top reuses every submodule. The v1.0 `dcls` netlist was
+rebuilt after the change and compared: identical.
+
+**Result:** the exhaustive boundary campaign goes from a significant number
+of residual faults (v1.0) to none (v1.1). Exact counts are in
+`docs/results.md`. The faults that used to slip through are now detected.
+
+**Likely question:** *"What is still a single point of failure?"* The memory
+arrays (covered by ECC), the ports, and the alarm OR. Real designs send the
+alarm as a two-rail (complementary) pair into an independent safety
+controller, so a stuck alarm line is itself detectable.

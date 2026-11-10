@@ -101,3 +101,18 @@ is reported with a 95 % Wilson score interval.
 | K5 | With memory ECC, no single memory upset corrupts state |
 | K6 | With lockstep, no SEU in the main core is residual |
 | K7 | Checkpoint early-stop gives exactly the verdicts of full simulation |
+| K8 | A fault paired with a partner that can never fire gets its single-fault verdict (double-fault path) |
+
+## Targeted campaigns
+
+Two campaigns are deliberately not uniform samples. They are reported
+separately in `docs/results.md` and never pooled into the SPFM.
+
+* `fi/boundary_campaign.py`: stuck-at-0 and stuck-at-1 on **every** gate
+  output outside the cores (memory ECC, store merge, alarm logic) of the
+  lockstep configurations. Uniform sampling almost never hits these gates.
+* `fi/latent_campaign.py`: double faults. Each mechanism-flip-flop stuck-at
+  that the single-fault campaign classified as latent (A) is injected
+  together with K mission-logic SEUs that were detected on their own (B).
+  The harness accepts `<fault> + <fault>` per line. Single-fault result files
+  keep their v1.0 format, so committed results stay reproducible.
