@@ -30,6 +30,8 @@
 //
 // Fault file lines:  <kind> <site> <cycle> [bit]
 //   kind = seu | sa0 | sa1 | nsa0 | nsa1 | imem | dmem
+//   Two faults joined by '+' are injected together (double-fault runs); at
+//   most one of them may be a stuck-at.
 //   seu  : flip-flop <site>, flipped by the clock edge at end of <cycle>
 //   sa0/1: flip-flop <site> stuck from reset (cycle ignored)
 //   nsa0/1: gate output net <site> stuck from reset (--nets build only)
@@ -44,6 +46,7 @@
 #include <string>
 #include <vector>
 #include <set>
+#include <algorithm>
 #include "hsiao.h"
 
 #ifdef FI_NETLIST
@@ -64,7 +67,10 @@ static const int      DRAIN    = 16;   // cycles simulated after the exit store
                                        // (lets a delayed lockstep compare fire)
 
 struct Event { uint8_t kind; uint32_t a, d; uint64_t cyc; };   // kind 0 rf, 1 mem
-struct Fault { std::string kind; long site; long cycle; int bit; };
+struct Fault {
+    std::string kind; long site; long cycle; int bit;
+    std::shared_ptr<Fault> next;   // optional second fault (double-fault runs)
+};
 
 // Golden-run checkpoint: full flop state + data memory + event count at the
 // start of cycle `cyc`. A faulty run whose state matches a checkpoint is
@@ -113,6 +119,14 @@ public:
                   std::set<uint32_t>* ifoot = nullptr, std::set<uint32_t>* dfoot = nullptr) {
         RunResult r;
         std::unique_ptr<Dut> dut{new Dut{ctx}};
+        std::vector<const Fault*> fs;            // the fault and its optional partner
+        for (const Fault* f = flt; f; f = f->next.get()) fs.push_back(f);
+        bool permanent = false;
+        long last_transient = -1;
+        for (auto f : fs) {
+            if (f->kind.rfind("sa", 0) == 0 || f->kind.rfind("nsa", 0) == 0) permanent = true;
+            else last_transient = std::max(last_transient, f->cycle);
+        }
         std::vector<uint64_t> imem = image, dmem = image;
         const uint64_t mask = mem_ecc ? 0x7FFFFFFFFFull : 0xFFFFFFFFull;
         size_t ev = 0;
@@ -120,14 +134,14 @@ public:
 
 #ifdef FI_NETLIST
         FI(dut, fi_sa_val) = 0;
-        if (flt && (flt->kind == "sa0" || flt->kind == "sa1")) {
-            FI(dut, fi_sa_val) = (flt->kind == "sa1");
-            set_bit(FI(dut, fi_sa_en), flt->site, true);
+        for (auto f : fs) if (f->kind == "sa0" || f->kind == "sa1") {
+            FI(dut, fi_sa_val) = (f->kind == "sa1");   // one stuck-at per run (shared value)
+            set_bit(FI(dut, fi_sa_en), f->site, true);
         }
 #ifdef FI_NETS
-        if (flt && (flt->kind == "nsa0" || flt->kind == "nsa1")) {
-            FI(dut, fi_sa_val) = (flt->kind == "nsa1");
-            set_bit(FI(dut, fi_nsa_en), flt->site, true);
+        for (auto f : fs) if (f->kind == "nsa0" || f->kind == "nsa1") {
+            FI(dut, fi_sa_val) = (f->kind == "nsa1");
+            set_bit(FI(dut, fi_nsa_en), f->site, true);
         }
 #endif
 #endif
@@ -148,9 +162,9 @@ public:
         long cyc = 0;
         for (; cyc < max_cycles; ++cyc) {
             // ---- memory upsets land before this cycle's reads
-            if (flt && flt->cycle == cyc) {
-                if (flt->kind == "imem") imem[flt->site] ^= (1ull << flt->bit);
-                if (flt->kind == "dmem") dmem[flt->site] ^= (1ull << flt->bit);
+            for (auto f : fs) if (f->cycle == cyc) {
+                if (f->kind == "imem") imem[f->site] ^= (1ull << f->bit);
+                if (f->kind == "dmem") dmem[f->site] ^= (1ull << f->bit);
             }
             drive();   // clk low, combinational outputs settled for this cycle
 
@@ -191,14 +205,16 @@ public:
 
             // ---- posedge: memory write, state update (SEU via fi_seu pulse)
 #ifdef FI_NETLIST
-            const bool pulse = flt && flt->kind == "seu" && flt->cycle == cyc;
-            if (pulse) set_bit(FI(dut, fi_seu), flt->site, true);
+            bool pulse = false;
+            for (auto f : fs) if (f->kind == "seu" && f->cycle == cyc) {
+                set_bit(FI(dut, fi_seu), f->site, true); pulse = true;
+            }
             dut->eval();
 #endif
             if (dut->dmem_we) dmem[widx(dut->dmem_addr)] = dut->dmem_wdata & mask;
             dut->clk = 1; dut->eval();
 #ifdef FI_NETLIST
-            if (pulse) set_bit(FI(dut, fi_seu), flt->site, false);
+            if (pulse) for (auto f : fs) if (f->kind == "seu") set_bit(FI(dut, fi_seu), f->site, false);
 #endif
             dut->clk = 0;
 
@@ -210,12 +226,12 @@ public:
                            std::vector<uint64_t>((FI_NFLOPS + 63) / 64), dmem};
                     fi_read_state(dut->rootp, c.st.data());
                     ckpts.push_back(std::move(c));
-                } else if (use_ckpt && flt && flt->kind.rfind("sa", 0) != 0 &&
-                           flt->kind.rfind("nsa", 0) != 0 &&   // permanent faults never re-converge
-                           cyc >= flt->cycle && r.first_div < 0) {
+                } else if (use_ckpt && !fs.empty() && !permanent &&   // permanent faults never re-converge
+                           cyc >= last_transient && r.first_div < 0) {
                     size_t i = (size_t)((cyc + 1) / CKPT_EVERY) - 1;
                     if (i < ckpts.size() && ckpts[i].cyc == cyc + 1 && ckpts[i].ev == ev &&
-                        (flt->kind != "imem" || imem[flt->site] == image[flt->site])) {
+                        std::all_of(fs.begin(), fs.end(), [&](const Fault* f) {
+                            return f->kind != "imem" || imem[f->site] == image[f->site]; })) {
                         std::vector<uint64_t> st((FI_NFLOPS + 63) / 64);
                         fi_read_state(dut->rootp, st.data());
                         if (getenv("FI_DEBUG")) {
@@ -247,13 +263,24 @@ static std::vector<Fault> read_faults(const char* path) {
     std::vector<Fault> v;
     std::FILE* f = std::fopen(path, "r");
     if (!f) { std::perror(path); std::exit(2); }
-    char k[16]; long s, c; int b;
-    char line[128];
+    char line[256];
+    auto parse = [](const char* t, Fault& out) {
+        char k[16]; long s, c; int b = 0;
+        if (std::sscanf(t, "%15s %ld %ld %d", k, &s, &c, &b) < 3) return false;
+        out = {k, s, c, b, nullptr};
+        return true;
+    };
     while (std::fgets(line, sizeof line, f)) {
         if (line[0] == '#' || line[0] == '\n') continue;
-        b = 0;
-        int n = std::sscanf(line, "%15s %ld %ld %d", k, &s, &c, &b);
-        if (n >= 3) v.push_back({k, s, c, b});
+        char* plus = std::strchr(line, '+');     // "<fault> + <fault>": double fault
+        if (plus) *plus = 0;
+        Fault a;
+        if (!parse(line, a)) continue;
+        if (plus) {
+            Fault b;
+            if (parse(plus + 1, b)) a.next = std::make_shared<Fault>(b);
+        }
+        v.push_back(a);
     }
     std::fclose(f);
     return v;
@@ -315,14 +342,25 @@ int main(int argc, char** argv) {
     // ---------------- fault campaign
     std::vector<Fault> fl = read_faults(faults);
     std::FILE* o = out ? std::fopen(out, "w") : stdout;
-    std::fprintf(o, "kind,site,cycle,bit,first_div,alarm_cyc,alarm_mask,end,cycles,tohost\n");
+    // A second fault column appears only in double-fault files, so single-fault
+    // results keep their exact v1.0 format.
+    bool pairs = false;
+    for (auto& f : fl) pairs |= (bool)f.next;
+    std::fprintf(o, "kind,site,cycle,bit,first_div,alarm_cyc,alarm_mask,end,cycles,tohost%s\n",
+                 pairs ? ",fault2" : "");
     const long max_cycles = 2 * g.cycles + 1000;   // hang detection
     for (auto& fl1 : fl) {
         RunResult r = sim.run(ctx.get(), &fl1, &golden, nullptr, max_cycles, window, false);
         if (r.end == 0 && r.tohost != g.tohost && r.first_div < 0) r.first_div = r.cycles;
-        std::fprintf(o, "%s,%ld,%ld,%d,%ld,%ld,%u,%d,%ld,%08x\n", fl1.kind.c_str(), fl1.site,
+        std::fprintf(o, "%s,%ld,%ld,%d,%ld,%ld,%u,%d,%ld,%08x", fl1.kind.c_str(), fl1.site,
                      fl1.cycle, fl1.bit, r.first_div, r.alarm_cyc, r.alarm_mask, r.end,
                      r.cycles, r.tohost);
+        if (pairs) {   // partner fault, if any
+            if (fl1.next) std::fprintf(o, ",%s %ld %ld %d", fl1.next->kind.c_str(), fl1.next->site,
+                                       fl1.next->cycle, fl1.next->bit);
+            else std::fprintf(o, ",-");
+        }
+        std::fprintf(o, "\n");
     }
     if (out) std::fclose(o);
     return 0;

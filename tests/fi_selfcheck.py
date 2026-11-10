@@ -18,6 +18,9 @@ means the harness (or the design) is wrong, not that the metric moved.
   K6 lockstep            with DCLS, no SEU in the main core can be residual
   K7 checkpoint sound    early "re-converged" classification gives exactly
                          the same verdicts as simulating every run to the end
+  K8 double-fault path   a fault paired with a partner that can never fire
+                         (an SEU scheduled after the program ends) gets exactly
+                         its single-fault verdict, and pairs are really parsed
 
     tests/fi_selfcheck.py [-n 300]      (skips checks whose config is not built)
 """
@@ -158,6 +161,18 @@ def main():
     # condition typo disabled early stopping for SEUs altogether)
     report("K7 checkpoint sound", same == n and early > 0, f"{same}/{n} identical verdicts, "
            f"{early} stopped early")
+
+    # K8 ---------------------------------------------------------------
+    cfg = "dcls" if "dcls" in built else built[0]
+    nfl = len(sites(cfg))
+    cyc8, _, _ = golden_cycles(cfg)
+    single = [f"seu {rng.randrange(nfl)} {rng.randrange(cyc8)}" for _ in range(n // 3)]
+    paired = [f"{f} + seu {rng.randrange(nfl)} {10 * cyc8}" for f in single]
+    a, b = run(cfg, single), run(cfg, paired)
+    same = sum(key(x) == key(y) for x, y in zip(a, b))
+    parsed = all(r.get("fault2", "-") != "-" for r in b)
+    report("K8 double-fault path", same == len(single) and parsed,
+           f"{same}/{len(single)} identical verdicts, partner column present: {parsed}")
 
     print(f"\n{sum(results)}/{len(results)} checks passed")
     sys.exit(0 if all(results) else 1)
