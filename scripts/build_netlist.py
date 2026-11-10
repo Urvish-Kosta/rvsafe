@@ -21,13 +21,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "fi"))
-from configs import params   # noqa: E402
+from configs import synth_params, top, EXTRA_FILES   # noqa: E402
 
 SYNTH = """\
 read_verilog {rtl}
-chparam {chparams} rvsafe_top
-hierarchy -check -top rvsafe_top
-synth -top rvsafe_top
+chparam {chparams} {top}
+hierarchy -check -top {top}
+synth -top {top}
 dfflegalize -cell $_DFF_P_ 01 -cell $_DFF_PN0_ 01 -cell $_DFF_PN1_ 01
 opt_clean
 flatten
@@ -60,11 +60,13 @@ def build(cfg):
     out = ROOT / "build" / f"fi_{cfg}"
     out.mkdir(parents=True, exist_ok=True)
     files = [str(ROOT / f) for f in (ROOT / "rtl/files.f").read_text().split()]
+    files += [str(ROOT / f) for f in EXTRA_FILES.get(top(cfg), [])]   # appended: v1.0 unchanged
     rtl = out / "rtl.v"
     with open(rtl, "w") as f:
         subprocess.run(["sv2v", f"-I{ROOT}/core/rtl/include", *files], stdout=f, check=True)
-    chp = " ".join(f"-set {k} {v}" for k, v in params(cfg).items())
-    (out / "synth.ys").write_text(SYNTH.format(rtl=rtl, chparams=chp, json=out / "netlist.json"))
+    chp = " ".join(f"-set {k} {v}" for k, v in synth_params(cfg).items())
+    (out / "synth.ys").write_text(SYNTH.format(rtl=rtl, chparams=chp, top=top(cfg),
+                                               json=out / "netlist.json"))
     if "--no-synth" not in sys.argv or not (out / "netlist.json").exists():
         subprocess.run(["yosys", "-q", "-l", str(out / "synth.log"), "-s", str(out / "synth.ys")],
                        check=True, stdout=subprocess.DEVNULL)

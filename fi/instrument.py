@@ -73,6 +73,8 @@ def region_of(cell_name):
 def main(json_path, out_dir, nets=None, top="rvsafe_top"):
     """nets: None, or the list of gate indices that get a stuck-at saboteur."""
     nl = json.loads(Path(json_path).read_text())
+    if top not in nl["modules"]:          # e.g. rvsafe_top_e2e: the flattened
+        (top,) = nl["modules"].keys()     # netlist holds exactly one module
     mod = nl["modules"][top]
     out = Path(out_dir)
 
