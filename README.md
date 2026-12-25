@@ -7,7 +7,7 @@
 > script. See [Scope and limitations](#scope-and-limitations).
 
 rvsafe takes my 5-stage pipelined RISC-V core
-([riscv-rv32im-core](https://github.com/urvishk/riscv-rv32im-core), vendored
+([riscv-rv32im-core](https://github.com/Urvish-Kosta/riscv-rv32im-core), vendored
 in `core/`), adds automotive-style safety mechanisms, synthesises each
 configuration to a gate-level netlist, and injects thousands of faults to
 measure what each mechanism actually buys and what it costs in area.
